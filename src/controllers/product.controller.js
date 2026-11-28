@@ -1,8 +1,20 @@
-const Product = require('../models/Product');
+const { Product, Category } = require('../models');
+
+const includeCategory = [{ model: Category, as: 'category', attributes: ['id', 'nombre'] }];
+
+// Convierte valores vacíos en null para los campos opcionales
+const clean = (value) => (value === '' || value === undefined ? null : value);
 
 exports.getAllProducts = async (req, res) => {
   try {
-    const products = await Product.findAll();
+    const where = {};
+    if (req.query.categoryId) where.CategoryId = req.query.categoryId;
+
+    const products = await Product.findAll({
+      where,
+      include: includeCategory,
+      order: [['id', 'ASC']]
+    });
     res.json({
       success: true,
       message: 'Productos obtenidos correctamente',
@@ -20,7 +32,7 @@ exports.getAllProducts = async (req, res) => {
 
 exports.getProductById = async (req, res) => {
   try {
-    const product = await Product.findByPk(req.params.id);
+    const product = await Product.findByPk(req.params.id, { include: includeCategory });
 
     if (!product) {
       return res.status(404).json({
@@ -47,7 +59,7 @@ exports.getProductById = async (req, res) => {
 
 exports.createProduct = async (req, res) => {
   try {
-    const { nombre, precio, descripcion } = req.body;
+    const { nombre, precio, descripcion, CategoryId, ImageUrl } = req.body;
 
     if (!nombre || !precio) {
       return res.status(400).json({
@@ -65,7 +77,14 @@ exports.createProduct = async (req, res) => {
       });
     }
 
-    const product = await Product.create({ nombre, precio, descripcion });
+    const created = await Product.create({
+      nombre,
+      precio,
+      descripcion,
+      CategoryId: clean(CategoryId),
+      ImageUrl: clean(ImageUrl)
+    });
+    const product = await Product.findByPk(created.id, { include: includeCategory });
 
     res.status(201).json({
       success: true,
@@ -73,6 +92,13 @@ exports.createProduct = async (req, res) => {
       data: product
     });
   } catch (error) {
+    if (error.name === 'SequelizeValidationError') {
+      return res.status(400).json({
+        success: false,
+        message: error.errors.map((e) => e.message).join(', '),
+        data: null
+      });
+    }
     console.error('Error al crear producto:', error);
     res.status(500).json({
       success: false,
@@ -84,7 +110,7 @@ exports.createProduct = async (req, res) => {
 
 exports.updateProduct = async (req, res) => {
   try {
-    const { nombre, precio, descripcion } = req.body;
+    const { nombre, precio, descripcion, CategoryId, ImageUrl } = req.body;
     const product = await Product.findByPk(req.params.id);
 
     if (!product) {
@@ -103,7 +129,14 @@ exports.updateProduct = async (req, res) => {
       });
     }
 
-    await product.update({ nombre, precio, descripcion });
+    await product.update({
+      nombre,
+      precio,
+      descripcion,
+      CategoryId: clean(CategoryId),
+      ImageUrl: clean(ImageUrl)
+    });
+    await product.reload({ include: includeCategory });
 
     res.json({
       success: true,
@@ -111,6 +144,13 @@ exports.updateProduct = async (req, res) => {
       data: product
     });
   } catch (error) {
+    if (error.name === 'SequelizeValidationError') {
+      return res.status(400).json({
+        success: false,
+        message: error.errors.map((e) => e.message).join(', '),
+        data: null
+      });
+    }
     console.error('Error al actualizar producto:', error);
     res.status(500).json({
       success: false,
